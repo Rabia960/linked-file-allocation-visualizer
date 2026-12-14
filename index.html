@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Linked File Allocation Strategy — OS Visualizer & C Simulator</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --surface: #121826;
+      --surface-2: #1a2234;
+      --border: #263147;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --success: #10b981;
+      --danger: #f43f5e;
+      --warn: #f59e0b;
+      --mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 1rem 1.75rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .brand { display: flex; align-items: center; gap: 0.75rem; }
+    .badge {
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      padding: 0.2rem 0.55rem;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+    h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.01em; }
+    .subtitle { font-size: 0.82rem; color: var(--muted); }
+
+    .tabs {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg);
+      padding: 0.3rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.45rem 0.9rem;
+      border-radius: 7px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    .tab-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+
+    .container { max-width: 1380px; margin: 0 auto; padding: 1.5rem; }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .grid-layout {
+      display: grid;
+      grid-template-columns: 330px 1fr;
+      gap: 1.25rem;
+      align-items: start;
+    }
+    @media (max-width: 1024px) { .grid-layout { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.15rem;
+      margin-bottom: 1.25rem;
+    }
+    .card-title {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 0.9rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.3rem;
+      font-weight: 500;
+    }
+    input, select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.55rem 0.75rem;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-family: var(--mono);
+      margin-bottom: 0.85rem;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+
+    .btn-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    button.btn {
+      padding: 0.55rem 0.9rem;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    .btn-primary { background: var(--accent); color: #04131f; flex: 1; }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-secondary:hover { border-color: var(--muted); }
+    .btn-danger {
+      background: rgba(244, 63, 94, 0.14);
+      color: var(--danger);
+      border-color: rgba(244, 63, 94, 0.35);
+    }
+    .btn-sm { padding: 0.25rem 0.55rem; font-size: 0.75rem; border-radius: 6px; }
+
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.75rem;
+      margin-bottom: 1.1rem;
+    }
+    .stat-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 0.65rem 0.85rem;
+    }
+    .stat-val { font-family: var(--mono); font-size: 1.15rem; font-weight: 700; }
+    .stat-lbl { font-size: 0.72rem; color: var(--muted); }
+
+    /* Disk Platter + SVG Overlay */
+    .disk-wrapper {
+      position: relative;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      overflow: hidden;
+    }
+    .disk-grid {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 0.75rem;
+      position: relative;
+      z-index: 2;
+    }
+    @media (max-width: 680px) { .disk-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
+    .block-cell {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      padding: 0.5rem;
+      min-height: 76px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.2s ease;
+      position: relative;
+      user-select: none;
+    }
+    .block-cell:hover { transform: translateY(-2px); }
+    .block-cell.manual-selected {
+      border-color: var(--warn) !important;
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35);
+    }
+    .block-cell.dimmed { opacity: 0.28; }
+    .block-cell.traversing {
+      transform: scale(1.07);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.65);
+      z-index: 5;
+    }
+
+    .block-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .block-role {
+      font-size: 0.62rem;
+      font-weight: 700;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .block-owner {
+      font-size: 0.76rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin: 0.2rem 0;
+    }
+    .block-ptr {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      background: rgba(0, 0, 0, 0.35);
+      padding: 2px 5px;
+      border-radius: 4px;
+      text-align: center;
+    }
+
+    svg#pointer-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
+    }
+    .pointer-path {
+      fill: none;
+      stroke-width: 2.2;
+      stroke-dasharray: 6 6;
+      animation: dashFlow 1s linear infinite;
+      transition: opacity 0.2s ease;
+    }
+
+    /* Directory Table */
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    th {
+      text-align: left;
+      color: var(--muted);
+      font-size: 0.73rem;
+      text-transform: uppercase;
+      padding: 0.55rem 0.6rem;
+      border-bottom: 1px solid var(--border);
+    }
+    td {
+      padding: 0.6rem;
+      border-bottom: 1px solid rgba(38, 49, 71, 0.55);
+      font-family: var(--mono);
+    }
+    tr.dir-row { cursor: pointer; transition: background 0.12s; }
+    tr.dir-row:hover { background: rgba(255, 255, 255, 0.04); }
+    .color-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 0.45rem;
+    }
+
+    /* Terminal Console */
+    .terminal {
+      background: #060911;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      max-height: 210px;
+      overflow-y: auto;
+      color: #a7f3d0;
+    }
+    .log-line { margin-bottom: 0.3rem; }
+    .log-err { color: #fda4af; }
+    .log-info { color: #7dd3fc; }
+
+    /* Code Block */
+    pre {
+      background: #060911;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.1rem;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      line-height: 1.55;
+      color: #e2e8f0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="badge">OS FILE SYSTEMS</span>
+      <div>
+        <h1>Linked File Allocation Strategy</h1>
+        <div class="subtitle">Non-Contiguous Disk Block Pointer Chaining &amp; C Simulation</div>
+      </div>
+    </div>
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="sim">Disk Simulator</button>
+      <button class="tab-btn" data-tab="code">C Source Code</button>
+      <button class="tab-btn" data-tab="theory">OS Mechanics</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: INTERACTIVE SIMULATOR -->
+    <section id="tab-sim" class="view active">
+      <div class="grid-layout">
+        <!-- Left Controls -->
+        <div>
+          <div class="card">
+            <div class="card-title">Allocate New File</div>
+            <label for="fileName">File Name</label>
+            <input type="text" id="fileName" value="report.pdf" placeholder="e.g. kernel.bin" />
+
+            <label for="allocMode">Allocation Mode</label>
+            <select id="allocMode">
+              <option value="random">Random Scattered Free Blocks</option>
+              <option value="manual">Manual Block Selection (Click Grid)</option>
+            </select>
+
+            <div id="randomCountGroup">
+              <label for="blockCount">Number of Blocks (1–12)</label>
+              <input type="number" id="blockCount" min="1" max="12" value="4" />
+            </div>
+
+            <div id="manualHint" style="display:none; font-size:0.78rem; color:var(--warn); margin-bottom:0.8rem;">
+              Click free blocks in the disk grid in the exact order you want them linked:
+              <div id="manualQueueText" style="font-family:var(--mono); margin-top:0.3rem;">Selected: []</div>
+            </div>
+
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnAllocate">Allocate File</button>
+              <button class="btn btn-secondary" id="btnReset">Reset Disk</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Directory Table</span>
+              <span style="font-size:0.7rem; font-weight:400;">Hover row to isolate</span>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>File</th>
+                  <th>Start</th>
+                  <th>End</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="dirBody"></tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Simulated C Output</span>
+              <button class="btn btn-secondary btn-sm" id="btnClearLog">Clear</button>
+            </div>
+            <div class="terminal" id="terminal"></div>
+          </div>
+        </div>
+
+        <!-- Right Disk Visualizer -->
+        <div>
+          <div class="stats-bar">
+            <div class="stat-box">
+              <div class="stat-val" id="statTotal">40</div>
+              <div class="stat-lbl">Total Disk Blocks</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val" id="statUsed" style="color:var(--accent);">0</div>
+              <div class="stat-lbl">Allocated Blocks</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val" id="statFree" style="color:var(--success);">40</div>
+              <div class="stat-lbl">Free Blocks</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val" id="statExtFrag" style="color:var(--success);">0%</div>
+              <div class="stat-lbl">External Fragmentation</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Disk Platter (40 Sectors) &amp; Linked Pointer Chains</span>
+              <span style="font-family:var(--mono); font-size:0.74rem;">EOF = -1 | FREE = -2</span>
+            </div>
+            <div class="disk-wrapper" id="diskWrapper">
+              <svg id="pointer-layer"></svg>
+              <div class="disk-grid" id="diskGrid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: C SOURCE CODE -->
+    <section id="tab-code" class="view">
+      <div class="card">
+        <div class="card-title">
+          <span>linked_file_allocation.c</span>
+          <button class="btn btn-primary btn-sm" id="btnCopyCode">Copy C Code</button>
+        </div>
+        <pre id="cCodeBlock"></pre>
+      </div>
+    </section>
+
+    <!-- TAB 3: OS MECHANICS -->
+    <section id="tab-theory" class="view">
+      <div class="card">
+        <div class="card-title">How Linked File Allocation Works</div>
+        <p style="margin-bottom:0.85rem; color:var(--muted);">
+          In <strong>Linked Allocation</strong>, each file is stored as a linked list of disk blocks scattered anywhere on the disk.
+          The directory entry stores only two pointers: <code>start_block</code> and <code>end_block</code>. Each allocated block reserves
+          a few bytes to store the physical block address of the next block, ending with an <code>END_OF_FILE (-1)</code> sentinel.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th>Behavior in Linked Allocation</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>External Fragmentation</td>
+              <td style="color:var(--success);">None (0%) — any free block can satisfy a request.</td>
+            </tr>
+            <tr>
+              <td>File Growth</td>
+              <td style="color:var(--success);">O(1) append using the directory's <code>end_block</code> pointer; no compaction needed.</td>
+            </tr>
+            <tr>
+              <td>Sequential Access</td>
+              <td>Fast — follows <code>next_block</code> pointers one hop at a time.</td>
+            </tr>
+            <tr>
+              <td>Random / Direct Access</td>
+              <td style="color:var(--warn);">O(n) — reaching block <em>k</em> requires reading all <em>k - 1</em> preceding blocks.</td>
+            </tr>
+            <tr>
+              <td>Pointer Overhead &amp; Reliability</td>
+              <td style="color:var(--warn);">Each block loses pointer space; one corrupted pointer breaks the remaining chain.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const TOTAL_BLOCKS = 40;
+    const END_OF_FILE = -1;
+    const FREE_BLOCK = -2;
+    const PALETTE = ["#38bdf8", "#10b981", "#f59e0b", "#a78bfa", "#f43f5e", "#2dd4bf", "#fb923c", "#e879f9"];
+
+    let disk = [];
+    let directory = [];
+    let manualSelection = [];
+    let hoveredFile = null;
+    let colorIndex = 0;
+
+    const diskGrid = document.getElementById("diskGrid");
+    const pointerLayer = document.getElementById("pointer-layer");
+    const dirBody = document.getElementById("dirBody");
+    const terminal = document.getElementById("terminal");
+
+    function logC(msg, type = "") {
+      const line = document.createElement("div");
+      line.className = "log-line " + type;
+      line.textContent = "> " + msg;
+      terminal.appendChild(line);
+      terminal.scrollTop = terminal.scrollHeight;
+    }
+
+    function initDisk() {
+      disk = Array.from({ length: TOTAL_BLOCKS }, (_, id) => ({
+        id,
+        allocated: false,
+        next_block: FREE_BLOCK,
+        owner: null,
+        color: null
+      }));
+      directory = [];
+      manualSelection = [];
+      hoveredFile = null;
+      colorIndex = 0;
+      terminal.innerHTML = "";
+      logC("init_disk(); // 40 blocks initialized to FREE (-2)", "log-info");
+      render();
+    }
+
+    function allocateBlocks(name, chosenBlocks) {
+      if (!name) return logC("[ERROR] File name cannot be empty.", "log-err");
+      if (directory.some(f => f.name === name)) {
+        return logC(`[ERROR] File '${name}' already exists in directory.`, "log-err");
+      }
+      if (chosenBlocks.length === 0) {
+        return logC("[ERROR] Select at least 1 free block.", "log-err");
+      }
+
+      const color = PALETTE[colorIndex++ % PALETTE.length];
+      chosenBlocks.forEach((blkId, idx) => {
+        disk[blkId].allocated = true;
+        disk[blkId].owner = name;
+        disk[blkId].color = color;
+        disk[blkId].next_block = idx === chosenBlocks.length - 1 ? END_OF_FILE : chosenBlocks[idx + 1];
+      });
+
+      directory.push({
+        name,
+        start: chosenBlocks[0],
+        end: chosenBlocks[chosenBlocks.length - 1],
+        length: chosenBlocks.length,
+        color
+      });
+
+      logC(`allocate_file("${name}", ${chosenBlocks.length}); // Chain: ${chosenBlocks.join(" -> ")} -> -1`);
+      manualSelection = [];
+      updateManualLabel();
+      suggestNextFileName();
+      render();
+    }
+
+    function suggestNextFileName() {
+      const samples = ["notes.txt", "main.c", "audio.mp3", "index.html", "data.csv", "boot.img", "shader.glsl"];
+      const used = new Set(directory.map(f => f.name));
+      const next = samples.find(s => !used.has(s)) || `file_${directory.length + 1}.dat`;
+      document.getElementById("fileName").value = next;
+    }
+
+    function deleteFile(name) {
+      const entryIdx = directory.findIndex(f => f.name === name);
+      if (entryIdx === -1) return;
+      let curr = directory[entryIdx].start;
+      while (curr !== END_OF_FILE) {
+        const next = disk[curr].next_block;
+        disk[curr] = { id: curr, allocated: false, next_block: FREE_BLOCK, owner: null, color: null };
+        curr = next;
+      }
+      directory.splice(entryIdx, 1);
+      if (hoveredFile === name) hoveredFile = null;
+      logC(`delete_file("${name}"); // Reclaimed all linked blocks`, "log-info");
+      render();
+    }
+
+    async function traverseFile(name) {
+      const entry = directory.find(f => f.name === name);
+      if (!entry) return;
+      hoveredFile = name;
+      render();
+
+      let curr = entry.start;
+      const path = [];
+      while (curr !== END_OF_FILE) {
+        path.push(curr);
+        const cell = document.querySelector(`.block-cell[data-id="${curr}"]`);
+        if (cell) {
+          cell.classList.add("traversing");
+          await new Promise(r => setTimeout(r, 420));
+          cell.classList.remove("traversing");
+        }
+        curr = disk[curr].next_block;
+      }
+      logC(`read_file("${name}"): ${path.map(b => `[${b}]`).join(" -> ")} -> NULL (-1)`);
+      hoveredFile = null;
+      render();
+    }
+
+    function render() {
+      const usedCount = disk.filter(b => b.allocated).length;
+      document.getElementById("statUsed").textContent = usedCount;
+      document.getElementById("statFree").textContent = TOTAL_BLOCKS - usedCount;
+
+      // Render Disk Grid
+      diskGrid.innerHTML = "";
+      disk.forEach(blk => {
+        const cell = document.createElement("div");
+        cell.className = "block-cell";
+        cell.dataset.id = blk.id;
+
+        if (blk.allocated) {
+          cell.style.borderColor = blk.color;
+          cell.style.background = `${blk.color}18`;
+          if (hoveredFile && hoveredFile !== blk.owner) cell.classList.add("dimmed");
+        } else if (manualSelection.includes(blk.id)) {
+          cell.classList.add("manual-selected");
+        }
+
+        const entry = directory.find(f => f.name === blk.owner);
+        let roleBadge = "";
+        if (entry) {
+          if (entry.start === blk.id && entry.end === blk.id) roleBadge = "START/END";
+          else if (entry.start === blk.id) roleBadge = "START";
+          else if (entry.end === blk.id) roleBadge = "END";
+        }
+
+        cell.innerHTML = `
+          <div class="block-top">
+            <span>#${String(blk.id).padStart(2, "0")}</span>
+            ${roleBadge ? `<span class="block-role" style="color:${blk.color}">${roleBadge}</span>` : ""}
+          </div>
+          <div class="block-owner" style="color:${blk.allocated ? blk.color : "var(--muted)"}">
+            ${blk.allocated ? blk.owner : "FREE"}
+          </div>
+          <div class="block-ptr">
+            next: ${blk.next_block === FREE_BLOCK ? "-2" : blk.next_block === END_OF_FILE ? "-1 (EOF)" : "#" + String(blk.next_block).padStart(2, "0")}
+          </div>
+        `;
+
+        cell.addEventListener("click", () => {
+          if (document.getElementById("allocMode").value !== "manual") return;
+          if (blk.allocated) return;
+          const idx = manualSelection.indexOf(blk.id);
+          if (idx >= 0) manualSelection.splice(idx, 1);
+          else manualSelection.push(blk.id);
+          updateManualLabel();
+          render();
+        });
+
+        diskGrid.appendChild(cell);
+      });
+
+      // Render Directory Table
+      dirBody.innerHTML = "";
+      if (directory.length === 0) {
+        dirBody.innerHTML = `<tr><td colspan="4" style="color:var(--muted); text-align:center;">No files allocated</td></tr>`;
+      } else {
+        directory.forEach(file => {
+          const tr = document.createElement("tr");
+          tr.className = "dir-row";
+          tr.innerHTML = `
+            <td><span class="color-dot" style="background:${file.color}"></span>${file.name}</td>
+            <td>#${String(file.start).padStart(2, "0")}</td>
+            <td>#${String(file.end).padStart(2, "0")}</td>
+            <td>
+              <button class="btn btn-secondary btn-sm" data-read="${file.name}">Read</button>
+              <button class="btn btn-danger btn-sm" data-del="${file.name}">Del</button>
+            </td>
+          `;
+          tr.addEventListener("mouseenter", () => { hoveredFile = file.name; renderPointersOnly(); updateDimming(); });
+          tr.addEventListener("mouseleave", () => { hoveredFile = null; renderPointersOnly(); updateDimming(); });
+          dirBody.appendChild(tr);
+        });
+
+        dirBody.querySelectorAll("[data-read]").forEach(btn =>
+          btn.addEventListener("click", e => { e.stopPropagation(); traverseFile(btn.dataset.read); })
+        );
+        dirBody.querySelectorAll("[data-del]").forEach(btn =>
+          btn.addEventListener("click", e => { e.stopPropagation(); deleteFile(btn.dataset.del); })
+        );
+      }
+
+      requestAnimationFrame(drawPointerArrows);
+    }
+
+    function updateDimming() {
+      document.querySelectorAll(".block-cell").forEach(cell => {
+        const blk = disk[Number(cell.dataset.id)];
+        if (blk.allocated && hoveredFile && hoveredFile !== blk.owner) cell.classList.add("dimmed");
+        else cell.classList.remove("dimmed");
+      });
+    }
+
+    function renderPointersOnly() {
+      drawPointerArrows();
+    }
+
+    function drawPointerArrows() {
+      const wrapperRect = document.getElementById("diskWrapper").getBoundingClientRect();
+      pointerLayer.innerHTML = "";
+
+      const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+      directory.forEach((file, i) => {
+        const marker = document.createElementNS("http://www.w3.org/2000/svg", "marker");
+        marker.setAttribute("id", `arrow-${i}`);
+        marker.setAttribute("markerWidth", "7");
+        marker.setAttribute("markerHeight", "7");
+        marker.setAttribute("refX", "6");
+        marker.setAttribute("refY", "3.5");
+        marker.setAttribute("orient", "auto");
+        const poly = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+        poly.setAttribute("points", "0 0, 7 3.5, 0 7");
+        poly.setAttribute("fill", file.color);
+        marker.appendChild(poly);
+        defs.appendChild(marker);
+      });
+      pointerLayer.appendChild(defs);
+
+      directory.forEach((file, fileIdx) => {
+        let curr = file.start;
+        while (curr !== END_OF_FILE && disk[curr].next_block !== END_OF_FILE) {
+          const next = disk[curr].next_block;
+          const elA = document.querySelector(`.block-cell[data-id="${curr}"]`);
+          const elB = document.querySelector(`.block-cell[data-id="${next}"]`);
+          if (elA && elB) {
+            const rA = elA.getBoundingClientRect();
+            const rB = elB.getBoundingClientRect();
+            const x1 = rA.left - wrapperRect.left + rA.width / 2;
+            const y1 = rA.top - wrapperRect.top + rA.height / 2;
+            const x2 = rB.left - wrapperRect.left + rB.width / 2;
+            const y2 = rB.top - wrapperRect.top + rB.height / 2;
+
+            const mx = (x1 + x2) / 2;
+            const my = (y1 + y2) / 2 - 22;
+
+            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            path.setAttribute("d", `M ${x1} ${y1} Q ${mx} ${my} ${x2} ${y2}`);
+            path.setAttribute("stroke", file.color);
+            path.setAttribute("class", "pointer-path");
+            path.setAttribute("marker-end", `url(#arrow-${fileIdx})`);
+            if (hoveredFile && hoveredFile !== file.name) path.style.opacity = "0.12";
+            pointerLayer.appendChild(path);
+          }
+          curr = next;
+        }
+      });
+    }
+
+    function updateManualLabel() {
+      document.getElementById("manualQueueText").textContent =
+        `Selected: [${manualSelection.join(" -> ")}]`;
+    }
+
+    // Event Listeners
+    document.getElementById("allocMode").addEventListener("change", e => {
+      const isManual = e.target.value === "manual";
+      document.getElementById("randomCountGroup").style.display = isManual ? "none" : "block";
+      document.getElementById("manualHint").style.display = isManual ? "block" : "none";
+      manualSelection = [];
+      updateManualLabel();
+      render();
+    });
+
+    document.getElementById("btnAllocate").addEventListener("click", () => {
+      const name = document.getElementById("fileName").value.trim();
+      const mode = document.getElementById("allocMode").value;
+      if (mode === "manual") {
+        allocateBlocks(name, [...manualSelection]);
+      } else {
+        const count = parseInt(document.getElementById("blockCount").value, 10);
+        const free = disk.filter(b => !b.allocated).map(b => b.id);
+        if (isNaN(count) || count <= 0 || count > free.length) {
+          return logC(`[ERROR] Invalid block count (${count}). Free blocks: ${free.length}`, "log-err");
+        }
+        // Shuffle free blocks
+        for (let i = free.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [free[i], free[j]] = [free[j], free[i]];
+        }
+        allocateBlocks(name, free.slice(0, count));
+      }
+    });
+
+    document.getElementById("btnReset").addEventListener("click", initDisk);
+    document.getElementById("btnClearLog").addEventListener("click", () => (terminal.innerHTML = ""));
+    window.addEventListener("resize", drawPointerArrows);
+
+    // Tab switching
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+        if (btn.dataset.tab === "sim") requestAnimationFrame(drawPointerArrows);
+      });
+    });
+
+    // Embedded C source code display
+    const cSource = `#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#define MAX_BLOCKS  40
+#define MAX_FILES   20
+#define END_OF_FILE -1
+#define FREE_BLOCK  -2
+
+typedef struct {
+    int id;
+    int allocated;
+    int next_block;      // Next block index, -1 (EOF), or -2 (FREE)
+    char owner[32];
+} DiskBlock;
+
+typedef struct {
+    char name[32];
+    int start_block;
+    int end_block;
+    int length;
+    int active;
+} DirectoryEntry;
+
+DiskBlock disk[MAX_BLOCKS];
+DirectoryEntry directory[MAX_FILES];
+
+void init_disk() {
+    for (int i = 0; i < MAX_BLOCKS; i++) {
+        disk[i].id = i;
+        disk[i].allocated = 0;
+        disk[i].next_block = FREE_BLOCK;
+        strcpy(disk[i].owner, "FREE");
+    }
+}
+
+void traverse_file(int start_block, const char *name) {
+    int curr = start_block;
+    printf("Chain for %s: ", name);
+    while (curr != END_OF_FILE) {
+        printf("[%d | next=%d] -> ", curr, disk[curr].next_block);
+        curr = disk[curr].next_block;
+    }
+    printf("NULL (-1)\\n");
+}`;
+
+    document.getElementById("cCodeBlock").textContent = cSource;
+    document.getElementById("btnCopyCode").addEventListener("click", () => {
+      navigator.clipboard.writeText(cSource);
+      document.getElementById("btnCopyCode").textContent = "Copied!";
+      setTimeout(() => (document.getElementById("btnCopyCode").textContent = "Copy C Code"), 1500);
+    });
+
+    // Initialize with 2 demo files
+    initDisk();
+    allocateBlocks("kernel.bin", [2, 14, 7, 29, 35]);
+    allocateBlocks("config.sys", [11, 22, 5]);
+  </script>
+</body>
+</html>
