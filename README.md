@@ -1,2 +1,2 @@
 # os-microproject
-SCAN Disk Scheduling Algorithm
+Linked File Allocation Strategy
